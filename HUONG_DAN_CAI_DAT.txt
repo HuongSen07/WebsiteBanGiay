@@ -1,0 +1,100 @@
+# HƯỚNG DẪN CÀI ĐẶT HỆ THỐNG
+
+## 1. YÊU CẦU HỆ THỐNG
+
+- Windows 10/11
+- Visual Studio 2022 (với workload ASP.NET and web development)
+- .NET 8.0 SDK
+- Python 3.10+
+- SQL Server Express 2019+
+
+## 2. CÀI ĐẶT PYTHON FASTAPI SERVICE
+
+### Bước 1: Tạo Virtual Environment
+```bash
+cd footwear_similarity
+python -m venv venv
+venv\Scripts\activate
+```
+
+### Bước 2: Cài đặt thư viện
+```bash
+pip install -r requirements.txt
+```
+
+**Thư viện cần thiết:**
+- fastapi==0.123.0
+- uvicorn==0.38.0
+- tensorflow==2.20.0
+- numpy==2.2.6
+- pandas==2.3.3
+- Pillow==12.0.0
+- opencv-python==4.12.0.88
+
+### Bước 3: Đặt file cần thiết
+- `footwear_similarity/weights/embedding_model.keras` - Model weights
+- `footwear_similarity/product_embeddings_avg.csv` - Product embeddings
+
+### Bước 4: Chạy service
+```bash
+python main.py
+```
+Service chạy tại: `http://localhost:8000`
+
+## 3. CÀI ĐẶT ASP.NET CORE MVC
+
+### Bước 1: Mở project trong Visual Studio 2022
+- Mở file `WebGiayOnline.sln`
+- Visual Studio tự động restore NuGet packages
+
+### Bước 2: Cấu hình Database
+Sửa `appsettings.json`:
+```json
+"ConnectionStrings": {
+  "DefaultConnection": "Server=YOUR_SERVER\\SQLEXPRESS;Database=Giay_02;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true"
+}
+```
+
+### Bước 3: Chạy Migrations
+Trong Package Manager Console:
+```powershell
+Update-Database
+```
+
+### Bước 4: Cấu hình dịch vụ (appsettings.json)
+- **FootwearSimilarityAPI**: `"BaseUrl": "http://localhost:8000"`
+- **CloudinarySettings**: Cấu hình Cloudinary credentials
+- **Authentication:Google**: Cấu hình Google OAuth
+- **MomoAPI**: Cấu hình MoMo payment
+- **EmailSettings**: Cấu hình Gmail SMTP
+
+### Bước 5: Chạy ứng dụng
+- Nhấn F5 trong Visual Studio
+- Ứng dụng chạy tại: `https://localhost:7181`
+
+## 4. NUGET PACKAGES CHÍNH
+
+- Microsoft.EntityFrameworkCore.SqlServer (9.0.5)
+- Microsoft.AspNetCore.Identity.EntityFrameworkCore (8.0.11)
+- Microsoft.AspNetCore.Authentication.Google (8.0.11)
+- CloudinaryDotNet (1.27.6)
+- RestSharp (112.1.0)
+- PdfSharpCore (1.3.67)
+- QuestPDF (2025.5.1)
+
+## 5. KIỂM TRA
+
+1. Python API: `http://localhost:8000/docs`
+2. ASP.NET MVC: `https://localhost:7181`
+3. Test tính năng tìm kiếm bằng hình ảnh
+
+## 6. LỖI THƯỜNG GẶP
+
+**Port 8000 đã được sử dụng**: Đóng ứng dụng khác hoặc đổi port
+
+**Không kết nối SQL Server**: Kiểm tra SQL Server đang chạy và connection string
+
+**ModuleNotFoundError**: Kích hoạt virtual environment và cài lại packages
+
+**File embedding_model.keras không tìm thấy**: Đặt file vào `footwear_similarity/weights/`
+

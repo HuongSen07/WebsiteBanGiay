@@ -1,0 +1,149 @@
+import pyodbc
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+from flask import Flask, jsonify, request
+
+app = Flask(__name__)
+
+# ============== CẤU HÌNH ==============
+
+SERVER = r"NGUYENTRAN\SQLEXPRESS"
+DATABASE = "Giay"
+TABLE_NAME = "Giays"
+
+COL_ID = "GiayId"
+COL_NAME = "Name"
+COL_PRICE = "Price"
+COL_DESC = "Description"
+COL_IMAGE = "ImageUrl"
+
+CONN_STR = (
+    "DRIVER={ODBC Driver 17 for SQL Server};"
+    f"SERVER={SERVER};"
+    f"DATABASE={DATABASE};"
+    "Trusted_Connection=yes;"
+)
+
+# Biến toàn cục
+df_sanpham = pd.DataFrame()
+tfMatrix = None
+similar = None
+
+
+# ============== HÀM LOAD DATA ==============
+
+def load_data():
+    global df_sanpham, tfMatrix, similar
+
+    print("Đang kết nối SQL...")
+    try:
+        conn = pyodbc.connect(CONN_STR)
+        query = f"SELECT * FROM {TABLE_NAME}"
+        df_sanpham = pd.read_sql(query, conn)
+
+        print("✔ Đã kết nối SQL thành công.")
+        print("Số dòng dữ liệu:", len(df_sanpham))
+        print("Các cột:", list(df_sanpham.columns))
+        print("5 dòng đầu:\n", df_sanpham.head())
+    except Exception as e:
+        print("❌ Lỗi kết nối hoặc truy vấn:", e)
+        df_sanpham = pd.DataFrame()
+        tfMatrix = None
+        similar = None
+        return
+    finally:
+        try:
+            conn.close()
+        except:
+            pass
+
+    if df_sanpham.empty:
+        print("⚠ Bảng sản phẩm đang rỗng, không thể tạo TF-IDF.")
+        tfMatrix = None
+        similar = None
+        return
+
+    # Gộp Price + Description
+    def combine_features(row):
+        return f"{row[COL_PRICE]} {row[COL_DESC]}"
+
+    print("Đang tạo cột combinedFeatures và ma trận TF-IDF...")
+    df_sanpham["combinedFeatures"] = df_sanpham.apply(combine_features, axis=1)
+    print("5 combinedFeatures đầu:\n", df_sanpham["combinedFeatures"].head())
+
+    try:
+        tf = TfidfVectorizer()
+        tfMatrix = tf.fit_transform(df_sanpham["combinedFeatures"])
+        similar = cosine_similarity(tfMatrix)
+        print("✔ Tạo TF-IDF thành công, shape:", tfMatrix.shape)
+    except Exception as e:
+        print("❌ Lỗi khi tạo TF-IDF:", e)
+        tfMatrix = None
+        similar = None
+
+
+# Gọi load_data khi khởi động
+load_data()
+
+
+# ============== API GỢI Ý ==============
+
+@app.route("/api", methods=["GET"])
+def get_data():
+    global df_sanpham, tfMatrix, similar
+
+    # Kiểm tra dữ liệu
+    if df_sanpham.empty:
+        print("⚠ df_sanpham rỗng trong /api")
+        return jsonify({"error": "DATAFRAME_RONG"}), 500
+
+    if tfMatrix is None or similar is None:
+        print("⚠ tfMatrix hoặc similar là None trong /api")
+        return jsonify({"error": "TFIDF_CHUA_SAN_SANG"}), 500
+
+    raw_id = request.args.get("id")
+    print("▶ Request /api?id=", raw_id)
+
+    # Lấy id sản phẩm
+    try:
+        productid = int(raw_id)
+    except Exception:
+        print("❌ ID không hợp lệ:", raw_id)
+        return jsonify({"error": "ID_KHONG_HOP_LE"}), 400
+
+    # Kiểm tra ID có tồn tại không
+    if productid not in df_sanpham[COL_ID].values:
+        print("❌ ID không tồn tại:", productid)
+        return jsonify({"error": "ID_KHONG_TON_TAI"}), 404
+
+    # Tìm index của sản phẩm gốc
+    indexproduct = df_sanpham[df_sanpham[COL_ID] == productid].index[0]
+    print("✔ Tìm thấy sản phẩm gốc tại index:", indexproduct)
+
+    # Tính độ tương đồng
+    similar_product = list(enumerate(similar[indexproduct]))
+    sorted_similar_product = sorted(similar_product, key=lambda x: x[1], reverse=True)
+
+    number = 4  # số lượng sản phẩm gợi ý
+    result = []
+
+    print("Top", number, "sản phẩm tương đồng với ID", productid, ":")
+
+    for i in range(1, number + 1):
+        index = sorted_similar_product[i][0]
+        row = df_sanpham.iloc[index]
+
+        sp = {
+            "id": int(row[COL_ID]),
+            "name": str(row[COL_NAME]),
+            "image_url": str(row[COL_IMAGE]),
+        }
+        print("  -", sp)
+        result.append(sp)
+
+    return jsonify({"san pham gui y": result})
+
+
+if __name__ == "__main__":
+    app.run(port=5555, debug=False)
